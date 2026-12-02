@@ -14,6 +14,16 @@ import { FEATURE_SWITCHES, FEATURE_SWITCH_SERVICES, autoFanFeatureSwitchCommand,
   turboRotationSpeedProjection, xFanFeatureSwitchCommand, xFanModeCommand } from './featureSwitches.js';
 import type { FeatureSwitchName } from './featureSwitches.js';
 
+const VERTICAL_SWING_SUBTYPE = 'gree-vertical-swing-position';
+const VERTICAL_SWING_STEP = 25;
+const FIXED_VERTICAL_SWING_POSITIONS = [
+  commands.swingVertical.value.fixedHighest,
+  commands.swingVertical.value.fixedHigher,
+  commands.swingVertical.value.fixedMiddle,
+  commands.swingVertical.value.fixedLower,
+  commands.swingVertical.value.fixedLowest,
+];
+
 /**
  * Platform Accessory
  * An instance of this class is created for each accessory your platform registers
@@ -23,6 +33,7 @@ export class GreeAirConditioner {
   private HeaterCooler?: Service;
   private TemperatureSensor?: Service;
   private Fan?: Service;
+  private verticalSwingPosition?: Service;
   private featureSwitchServices: Partial<Record<FeatureSwitchName, Service>> = {};
   public key?: string;
   public session?: DeviceSession;
@@ -221,6 +232,7 @@ export class GreeAirConditioner {
     this.Fan?.setPrimaryService(false);
 
     this.initFeatureSwitchServices();
+    this.initVerticalSwingPositionService();
 
     this.platform.api.updatePlatformAccessories([this.accessory]);
 
@@ -447,26 +459,67 @@ export class GreeAirConditioner {
         const service = cached ||
           this.accessory.addService(this.platform.Service.Switch, displayName, subtype);
         this.featureSwitchServices[name] = service;
-        service.setCharacteristic(this.platform.Characteristic.Name, displayName);
-        if (!service.testCharacteristic(this.platform.Characteristic.ConfiguredName)) {
-          service.addOptionalCharacteristic(this.platform.Characteristic.ConfiguredName);
-        }
-        const configuredName = service.getCharacteristic(this.platform.Characteristic.ConfiguredName);
-        // Seed only missing names; cached HomeKit names must survive initialization.
-        if (typeof configuredName.value !== 'string' || configuredName.value.trim() === '') {
-          configuredName.updateValue(displayName);
-        }
-        configuredName.onSet((value) => {
-          if (typeof value !== 'string' || value.trim() === '') {
-            throw new Error('Feature switch name cannot be empty');
-          }
-          configuredName.updateValue(value);
-          this.platform.api.updatePlatformAccessories([this.accessory]);
-        });
+        this.initServiceName(service, displayName);
       } else if (cached) {
         this.accessory.removeService(cached);
       }
     }
+  }
+
+  private initServiceName(service: Service, displayName: string) {
+    const { Name, ConfiguredName } = this.platform.Characteristic;
+    service.setCharacteristic(Name, displayName);
+    if (!service.testCharacteristic(ConfiguredName)) {
+      service.addOptionalCharacteristic(ConfiguredName);
+    }
+    const configuredName = service.getCharacteristic(ConfiguredName);
+    // Keep names already stored by HomeKit when the accessory is restored.
+    if (typeof configuredName.value !== 'string' || configuredName.value.trim() === '') {
+      configuredName.updateValue(displayName);
+    }
+    configuredName.onSet((value) => {
+      if (typeof value !== 'string' || value.trim() === '') {
+        throw new Error('Service name cannot be empty');
+      }
+      configuredName.updateValue(value);
+      this.platform.api.updatePlatformAccessories([this.accessory]);
+    });
+  }
+
+  private initVerticalSwingPositionService() {
+    const { WindowCovering } = this.platform.Service;
+    const { CurrentPosition, TargetPosition, PositionState } = this.platform.Characteristic;
+    const cached = this.accessory.getServiceById(WindowCovering, VERTICAL_SWING_SUBTYPE);
+    if (this.deviceConfig.verticalSwingPositionControl !== true) {
+      if (cached) {
+        this.accessory.removeService(cached);
+      }
+      this.verticalSwingPosition = undefined;
+      return;
+    }
+
+    const displayName = 'Vertical Swing Position';
+    const service = cached || this.accessory.addService(WindowCovering, displayName, VERTICAL_SWING_SUBTYPE);
+    this.verticalSwingPosition = service;
+    service.displayName = displayName;
+    this.initServiceName(service, displayName);
+    service.getCharacteristic(CurrentPosition)
+      .setProps({ minStep: VERTICAL_SWING_STEP })
+      .onGet(this.getVerticalSwingPosition.bind(this));
+    service.getCharacteristic(TargetPosition)
+      .setProps({ minStep: VERTICAL_SWING_STEP })
+      .onGet(this.getVerticalSwingPosition.bind(this))
+      .onSet(this.guardedWrite(this.setVerticalSwingPosition));
+    service.setCharacteristic(PositionState, PositionState.STOPPED);
+  }
+
+  private getVerticalSwingPosition() {
+    return Math.max(0, FIXED_VERTICAL_SWING_POSITIONS.indexOf(this.swingMode)) * VERTICAL_SWING_STEP;
+  }
+
+  private setVerticalSwingPosition(value: CharacteristicValue) {
+    const index = Math.max(0, Math.min(FIXED_VERTICAL_SWING_POSITIONS.length - 1, Math.round(Number(value) / VERTICAL_SWING_STEP)));
+    this.swingMode = FIXED_VERTICAL_SWING_POSITIONS[index];
   }
 
   private async getFeatureSwitch(name: FeatureSwitchName): Promise<CharacteristicValue> {
@@ -1652,6 +1705,11 @@ export class GreeAirConditioner {
       this.platform.log.debug(`[${this.getDeviceLabel()}] updateStatus (Swing Mode) ->`, logValue);
       this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.SwingMode)
         .updateValue(swing);
+    }
+    if (props.includes(commands.swingVertical.code) && this.verticalSwingPosition) {
+      const position = this.getVerticalSwingPosition();
+      this.verticalSwingPosition.updateCharacteristic(this.platform.Characteristic.CurrentPosition, position);
+      this.verticalSwingPosition.updateCharacteristic(this.platform.Characteristic.TargetPosition, position);
     }
 
     // Heater-Cooler Rotation Speed

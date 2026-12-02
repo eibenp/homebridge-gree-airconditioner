@@ -116,6 +116,12 @@ The device's reported status is authoritative for persistent switches. HomeKit d
 
 Support for these properties varies across GREE models and firmware. The plugin does not infer support from the model name. Enabling a switch creates its HomeKit service from configuration; its state remains unavailable until the device reports the relevant property. If a model never reports that property, the configured switch remains present but unavailable.
 
+### Optional vertical swing position control
+
+Set `verticalSwingPositionControl` to `true` for a device that supports fixed vertical louver positions. HomeKit exposes a separate window covering control named **Vertical Swing Position**. You can rename it in the Home app. The name is saved for that service and survives Homebridge restarts.
+
+The control maps 0%, 25%, 50%, 75%, and 100% to the five fixed positions from highest to lowest. It displays 0% when the device reports its default position or an oscillation mode. Use the existing Swing Mode control to turn oscillation back on.
+
 ## Installation instructions
 
 It is recommended to install the plugin using the graphical user interface of Homebridge ([Homebridge Config UI X](https://www.npmjs.com/package/homebridge-config-ui-x)). You can find the plugin if you search on the Plugins page for GREE Air Conditioner ('GREE AC' or 'homebridge-gree-ac' if you'd like an exact match). It is recommended to configure the plugin using the same GUI controls.

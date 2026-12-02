@@ -20,7 +20,7 @@ test('real HomeKit write handlers reject unavailable sessions before changing pr
   const platform = { log, Service: hap.Service, Characteristic: hap.Characteristic,
     api: { hap, updatePlatformAccessories: () => {} } };
   const ac = new GreeAirConditioner(platform, accessory,
-    { ...DEFAULT_DEVICE_CONFIG, fanControlEnabled: true, featureSwitches: { light: true } }, '',
+    { ...DEFAULT_DEVICE_CONFIG, fanControlEnabled: true, featureSwitches: { light: true }, verticalSwingPositionControl: true }, '',
     { send: (body, port, address, callback) => {
       sent.push(JSON.parse(body)); callback(null);
     } });
@@ -34,6 +34,8 @@ test('real HomeKit write handlers reject unavailable sessions before changing pr
   ac.initAccessory();
   const hc = accessory.getService(hap.Service.HeaterCooler);
   const light = accessory.getServiceById(hap.Service.Switch, FEATURE_SWITCH_SERVICES.light.subtype);
+  const louver = accessory.getServiceById(hap.Service.WindowCovering, 'gree-vertical-swing-position');
+  const targetPosition = louver.getCharacteristic(hap.Characteristic.TargetPosition);
   const services = accessory.services.map(s => [s.UUID, s.subtype]);
   const context = JSON.parse(JSON.stringify(accessory.context));
   const unavailable = code => code === hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE;
@@ -42,6 +44,7 @@ test('real HomeKit write handlers reject unavailable sessions before changing pr
     await assert.rejects(hc.getCharacteristic(hap.Characteristic.TargetHeaterCoolerState).handleSetRequest(2), unavailable);
     await assert.rejects(hc.getCharacteristic(hap.Characteristic.RotationSpeed).handleSetRequest(4), unavailable);
     await assert.rejects(light.getCharacteristic(hap.Characteristic.On).handleSetRequest(true), unavailable);
+    await assert.rejects(targetPosition.handleSetRequest(50), unavailable);
     assert.throws(() => ac.sendCommand({ Pow: 1, Mod: 4 }), error => error.hapStatus === hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
     assert.throws(() => ac.sendMessage({ t: 'cmd', opt: ['Lig'], p: [1] }),
       error => error.hapStatus === hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
@@ -74,9 +77,24 @@ test('real HomeKit write handlers reject unavailable sessions before changing pr
   await light.getCharacteristic(hap.Characteristic.On).handleSetRequest(false);
   assert.equal(sent.at(-1).i, 0);
   assert.deepEqual(crypto.decrypt_v1(sent.at(-1).pack, ac.key), { t: 'cmd', opt: ['Lig'], p: [0] });
+  const currentPosition = louver.getCharacteristic(hap.Characteristic.CurrentPosition);
+  assert.equal(targetPosition.props.minStep, 25);
+  assert.equal(currentPosition.props.minStep, 25);
+  await targetPosition.handleSetRequest(50);
+  assert.deepEqual(crypto.decrypt_v1(sent.at(-1).pack, ac.key), { t: 'cmd', opt: ['SwUpDn'], p: [4] });
+  ac.status.SwUpDn = 4;
+  ac.updateStatus(['SwUpDn']);
+  assert.equal(currentPosition.value, 50);
+  assert.equal(targetPosition.value, 50);
+  ac.status.SwUpDn = 6;
+  ac.updateStatus(['SwUpDn']);
+  assert.equal(currentPosition.value, 100);
+  assert.equal(targetPosition.value, 100);
   ac.session.close();
   await rejectedWrites();
   // Local service metadata remains writable while the device is unavailable.
   await light.getCharacteristic(hap.Characteristic.ConfiguredName).handleSetRequest('Local Light');
   assert.equal(light.getCharacteristic(hap.Characteristic.ConfiguredName).value, 'Local Light');
+  await louver.getCharacteristic(hap.Characteristic.ConfiguredName).handleSetRequest('Local Louver');
+  assert.equal(louver.getCharacteristic(hap.Characteristic.ConfiguredName).value, 'Local Louver');
 });

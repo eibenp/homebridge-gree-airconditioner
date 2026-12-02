@@ -158,6 +158,10 @@
             "disabled": {
               "type": "boolean"
             },
+            "verticalSwingPositionControl": {
+              "type": "boolean",
+              "default": false
+            },
             "modifyVerticalSwingPosition": {
               "type": "integer",
               "required": true,
@@ -545,6 +549,15 @@
               "flex": "1 1 50%",
               "title": "Temperatursensor:",
               "description": "Zusätzlicher Temperatursensor in der Home-App",
+              "condition": {
+                "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
+              }
+            },
+            {
+              "key": "devices[].verticalSwingPositionControl",
+              "flex": "1 1 50%",
+              "title": "Vertikale Lamellenposition:",
+              "description": "Steuerung der festen vertikalen Lamellenposition in HomeKit hinzufügen",
               "condition": {
                 "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
               }

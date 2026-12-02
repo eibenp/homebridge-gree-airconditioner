@@ -49,6 +49,7 @@ export interface DeviceConfig {
   temperatureSensor: string;
   temperatureStepSize?: number;
   disabled?: boolean;
+  verticalSwingPositionControl?: boolean;
   defaultVerticalSwing?: number;
   defaultFanVerticalSwing?: number;
   overrideDefaultVerticalSwing?: number; // deprecated, new parameter: modifyVerticalSwingPosition
@@ -79,6 +80,7 @@ export const DEFAULT_DEVICE_CONFIG: DefaultDeviceConfig = {
   featureSwitches: FEATURE_SWITCH_DEFAULTS,
   temperatureSensor: TS_TYPE.disabled,
   temperatureStepSize: TEMPERATURE_STEPS.fahrenheit,
+  verticalSwingPositionControl: false,
   defaultVerticalSwing: commands.swingVertical.value.default,
   defaultFanVerticalSwing: commands.swingVertical.value.default,
   modifyVerticalSwingPosition: MODIFY_VERTICAL_SWING_POSITION.never,
